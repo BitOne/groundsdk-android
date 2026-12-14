@@ -73,6 +73,14 @@ public final class BebopMediaStore extends DronePeripheralController {
     private List<MediaItemImpl> mCachedMediaList = null;
 
     /**
+     * Photo count (photos and raw photos) last reported by the drone, -1 before the first report.
+     */
+    private int mLastPhotos = -1;
+
+    /** Video count last reported by the drone, -1 before the first report. */
+    private int mLastVideos = -1;
+
+    /**
      * Constructor.
      *
      * @param droneController the drone controller that owns this peripheral controller.
@@ -186,11 +194,20 @@ public final class BebopMediaStore extends DronePeripheralController {
                                 + nbvideos + ", nbrawphotos: " + nbrawphotos + "]");
             }
 
+            boolean changed = nbphotos + nbrawphotos != mLastPhotos || nbvideos != mLastVideos;
+            if (changed) {
+                mCachedMediaList = null;
+            }
+            mLastPhotos = nbphotos + nbrawphotos;
+            mLastVideos = nbvideos;
             mMediaStore.updatePhotoMediaCount(nbphotos + nbrawphotos)
                     .updateVideoMediaCount(nbvideos)
                     .updatePhotoResourceCount(nbphotos + nbrawphotos)
                     .updateVideoResourceCount(nbvideos)
                     .notifyUpdated();
+            if (changed) {
+                mMediaStore.notifyObservers();
+            }
         }
     };
 
@@ -312,7 +329,10 @@ public final class BebopMediaStore extends DronePeripheralController {
                     @Override
                     public void onTransferCompleted(boolean successful, @Nullable Object data) {
                         if (mCachedMediaList != null) mCachedMediaList.clear();
-                        new Handler(Looper.getMainLooper()).post(() -> callback.onRequestComplete(successful ? MediaRequest.Status.SUCCESS : MediaRequest.Status.FAILED));
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            callback.onRequestComplete(successful ? MediaRequest.Status.SUCCESS : MediaRequest.Status.FAILED);
+                            mMediaStore.notifyObservers();
+                        });
                     }
                     @Override
                     public void onTransferProgress(int percent) {
