@@ -212,6 +212,17 @@ public interface GlRenderSink extends Stream.Sink {
         boolean renderFrame();
 
         /**
+         * Sets code to run as soon as a frame is ready, on the
+         * stream's own thread, before {@link Callback#onFrameReady} reaches
+         * the main thread. It must be quick and thread safe, such as asking
+         * a GL view for a draw. Kept across {@link #start}. Any thread.
+         *
+         * @param hook the code to run, null for none
+         */
+        default void setFrameReadyHook(@Nullable Runnable hook) {
+        }
+
+        /**
          * Number of distinct frames rendered so far; still while the
          * same frame is rendered again (a frozen stream). Any thread.
          *

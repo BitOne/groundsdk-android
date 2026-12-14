@@ -577,6 +577,27 @@ public final class GsdkHmdView extends FrameLayout {
         super.onDetachedFromWindow();
     }
 
+    /**
+     * Zooms the video inside the lenses. Above 1 the picture is
+     * bigger and its edges may be cut by the render area.
+     *
+     * @param zoom the zoom factor, 1 (the default) for the lens model's own scale
+     */
+    public void setVideoZoom(double zoom) {
+        mRenderer.setVideoZoom((float) zoom);
+    }
+
+    /**
+     * Render counters since the view started, for diagnosis: GL
+     * frames drawn and the nanoseconds spent in them on the GL thread, then
+     * overlay draws and the nanoseconds spent in them on the main thread.
+     *
+     * @param out receives the four counters, in that order
+     */
+    public void getRenderStats(@NonNull long[] out) {
+        mRenderer.getRenderStats(out);
+    }
+
     /** The current stream renderer, for its frame count; main thread. */
     @Nullable
     private GlRenderSink.Renderer mCountedRenderer;
@@ -599,13 +620,20 @@ public final class GsdkHmdView extends FrameLayout {
         @Override
         public void onRenderingMayStart(@NonNull GlRenderSink.Renderer renderer) {
             mCountedRenderer = renderer;
+            renderer.setFrameReadyHook(mRenderer::requestFrame);
             mRenderer.setStreamRenderer(renderer);
         }
 
         @Override
         public void onRenderingMustStop(@NonNull GlRenderSink.Renderer renderer) {
             mCountedRenderer = null;
+            renderer.setFrameReadyHook(null);
             mRenderer.setStreamRenderer(null);
+        }
+
+        @Override
+        public void onFrameReady(@NonNull GlRenderSink.Renderer renderer) {
+            mRenderer.requestFrame();
         }
     };
 }

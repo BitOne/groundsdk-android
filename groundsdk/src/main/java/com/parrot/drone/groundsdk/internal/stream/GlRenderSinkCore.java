@@ -123,6 +123,7 @@ final class GlRenderSinkCore extends StreamCore.Sink implements GlRenderSink {
             }
 
             SdkCoreRenderer renderer = new SdkCoreRenderer();
+            renderer.setFrameReadyHook(mFrameReadyHook);
             TextureLoader.TextureSpec textureSpec = textureLoader == null ? null : textureLoader.getTextureSpec();
             if (textureSpec == null
                 || renderer.setTextureLoaderCallback(textureSpec.getWidth(), textureSpec.getAspectRatioNumerator(),
@@ -174,6 +175,19 @@ final class GlRenderSinkCore extends StreamCore.Sink implements GlRenderSink {
         public boolean setOverlayer(@Nullable Overlayer overlayer) {
             return mSdkCoreRenderer != null && mSdkCoreRenderer.setOverlayCallback(
                     overlayer == null ? null : newOverlayerCallback(overlayer));
+        }
+
+        /** See {@link #setFrameReadyHook}. */
+        @Nullable
+        private volatile Runnable mFrameReadyHook;
+
+        @Override
+        public void setFrameReadyHook(@Nullable Runnable hook) {
+            mFrameReadyHook = hook;
+            SdkCoreRenderer renderer = mSdkCoreRenderer;
+            if (renderer != null) {
+                renderer.setFrameReadyHook(hook);
+            }
         }
 
         @Override

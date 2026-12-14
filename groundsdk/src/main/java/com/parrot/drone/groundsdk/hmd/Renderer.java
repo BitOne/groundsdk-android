@@ -137,13 +137,21 @@ abstract class Renderer extends GlView.Renderer {
     @Nullable
     private Surface mOverlaySurface;
 
+    /** Video zoom inside the lenses; GL thread. */
+    private float mZoom = 1;
+
+    private volatile long mGlFrames;
+    private volatile long mGlNanos;
+    private volatile long mOverlayDraws;
+    private volatile long mOverlayNanos;
+
     /**
      * Constructor.
      *
      * @param view GL view to render to
      */
     Renderer(@NonNull GlView view) {
-        super(GLSurfaceView.RENDERMODE_CONTINUOUSLY, GLES_V3);
+        super(GLSurfaceView.RENDERMODE_WHEN_DIRTY, GLES_V3);
         mContext = view.getContext();
         mCompositor = new Compositor();
         mGeometryComputer = new Geometry.Computer(mContext.getResources().getDisplayMetrics(),
@@ -168,7 +176,7 @@ abstract class Renderer extends GlView.Renderer {
     final void setLeftLensOffset(@FloatRange(from = 0, to = 1) float offset) {
         mGeometryComputer.setLeftLensOffset((float) IPD_RANGE.scaleFrom(offset, DoubleRangeCore.RATIO));
         mComputeGeometry = true;
-        runOnGlThread(this::computeGeometry);
+        runThenRender(this::computeGeometry);
     }
 
     /**
@@ -182,7 +190,7 @@ abstract class Renderer extends GlView.Renderer {
     final void setRightLensOffset(@FloatRange(from = 0, to = 1) float offset) {
         mGeometryComputer.setRightLensOffset((float) IPD_RANGE.scaleFrom(offset, DoubleRangeCore.RATIO));
         mComputeGeometry = true;
-        runOnGlThread(this::computeGeometry);
+        runThenRender(this::computeGeometry);
     }
 
     /**
@@ -196,7 +204,7 @@ abstract class Renderer extends GlView.Renderer {
     final void setLensesVerticalOffset(float offset) {
         mGeometryComputer.setVerticalLensesOffset(offset);
         mComputeGeometry = true;
-        runOnGlThread(this::computeGeometry);
+        runThenRender(this::computeGeometry);
     }
 
     /**
@@ -205,7 +213,7 @@ abstract class Renderer extends GlView.Renderer {
      * @param enable {@code true} to enable zebras rendering, {@code false} to disable it
      */
     final void enableStreamZebras(boolean enable) {
-        runOnGlThread(() -> mStreamConfig.enableZebras(enable));
+        runThenRender(() -> mStreamConfig.enableZebras(enable));
     }
 
     /**
@@ -214,7 +222,7 @@ abstract class Renderer extends GlView.Renderer {
      * @param threshold desired zebra threshold
      */
     final void setStreamZebraThreshold(@FloatRange(from = 0, to = 1) double threshold) {
-        runOnGlThread(() -> mStreamConfig.setZebraThreshold(threshold));
+        runThenRender(() -> mStreamConfig.setZebraThreshold(threshold));
     }
 
     /**
@@ -223,7 +231,7 @@ abstract class Renderer extends GlView.Renderer {
      * @param enable {@code true} to enable histogram computation, {@code false} to disable it
      */
     final void enableStreamHistogram(boolean enable) {
-        runOnGlThread(() -> mStreamConfig.enableHistogram(enable));
+        runThenRender(() -> mStreamConfig.enableHistogram(enable));
     }
 
     /**
@@ -232,7 +240,7 @@ abstract class Renderer extends GlView.Renderer {
      * @param overlayer overlayer to configure, {@code null} to disable rendering overlay
      */
     final void setStreamOverlayer(@Nullable Overlayer overlayer) {
-        runOnGlThread(() -> mStreamConfig.setOverlayer(overlayer));
+        runThenRender(() -> mStreamConfig.setOverlayer(overlayer));
     }
 
     /**
@@ -241,7 +249,7 @@ abstract class Renderer extends GlView.Renderer {
      * @param renderer stream GL renderer, {@code null} to disable drone video stream layer
      */
     final void setStreamRenderer(@Nullable GlRenderSink.Renderer renderer) {
-        runOnGlThread(() -> {
+        runThenRender(() -> {
             if (mStreamLayer != null) {
                 mStreamLayer.dispose();
                 mStreamLayer = null;
@@ -259,7 +267,7 @@ abstract class Renderer extends GlView.Renderer {
      * @param enable {@code true} to enable device camera see-through, {@code false} to disable it
      */
     final void enableCamera(boolean enable) {
-        runOnGlThread(() -> {
+        runThenRender(() -> {
             if ((mCameraLayer != null) == enable) {
                 return;
             }
@@ -295,10 +303,21 @@ abstract class Renderer extends GlView.Renderer {
         if (mOverlaySurface == null) {
             return;
         }
+        long start = System.nanoTime();
+        try {
+            drawOverlay(canvasClient);
+        } finally {
+            mOverlayDraws++;
+            mOverlayNanos += System.nanoTime() - start;
+        }
+    }
+
+    /** Draws the overlay; {@link #withOverlayCanvas} times it. */
+    private void drawOverlay(@NonNull Consumer<Canvas> canvasClient) {
 
         Canvas canvas;
         try {
-            canvas = mOverlaySurface.lockCanvas(null);
+            canvas = mOverlaySurface.lockHardwareCanvas();
         } catch (RuntimeException e) {
             // race: surface texture release on GL thread. Release and drop surface
             mOverlaySurface.release();
@@ -339,6 +358,7 @@ abstract class Renderer extends GlView.Renderer {
 
     @Override
     public final void onSurfaceCreated(GL10 gl, EGLConfig config) {
+        raiseThreadPriority();
         Resources resources = mContext.getResources();
 
         mOverlay = new Overlay(resources) {
@@ -346,6 +366,9 @@ abstract class Renderer extends GlView.Renderer {
             @Override
             void onSurfaceTexture(@Nullable SurfaceTexture overlayTexture, @IntRange(from = 0) int width,
                                   @IntRange(from = 0) int height) {
+                if (overlayTexture != null) {
+                    overlayTexture.setOnFrameAvailableListener(texture -> requestRender());
+                }
                 runOnMainThread(() -> {
                     if (overlayTexture == null && mOverlaySurface != null) {
                         mOverlaySurface.release();
@@ -366,6 +389,7 @@ abstract class Renderer extends GlView.Renderer {
         mCompositor.onGlContextCreate();
 
         mLensProjection = new LensProjection(resources);
+        mLensProjection.setZoom(mZoom);
     }
 
     @Override
@@ -375,8 +399,82 @@ abstract class Renderer extends GlView.Renderer {
         computeGeometry();
     }
 
+    /**
+     * Runs {@code runnable} on the GL thread, then draws a frame.
+     * The view draws on demand (a new stream frame, a new overlay picture, a
+     * change of settings), not at the display's refresh rate.
+     *
+     * @param runnable the change to make on the GL thread
+     */
+    private void runThenRender(@NonNull Runnable runnable) {
+        runOnGlThread(() -> {
+            runnable.run();
+            requestRender();
+        });
+    }
+
+    /**
+     * Zooms the video inside the lenses; main thread.
+     *
+     * @param zoom the zoom factor, 1 for the lens model's own scale
+     */
+    final void setVideoZoom(float zoom) {
+        runThenRender(() -> {
+            mZoom = zoom;
+            if (mLensProjection != null) {
+                mLensProjection.setZoom(zoom);
+            }
+        });
+    }
+
+    /** Draws a frame on the GL thread soon; any thread. */
+    final void requestFrame() {
+        requestRender();
+    }
+
+    /**
+     * Render counters since the renderer started, for diagnosis:
+     * GL frames drawn and the time spent in them on the GL thread, overlay
+     * draws and the time spent in them on the main thread.
+     *
+     * @param out receives the GL frames, GL nanoseconds, overlay draws and overlay nanoseconds
+     */
+    final void getRenderStats(@NonNull long[] out) {
+        out[0] = mGlFrames;
+        out[1] = mGlNanos;
+        out[2] = mOverlayDraws;
+        out[3] = mOverlayNanos;
+    }
+
     @Override
     public final void onDrawFrame(GL10 gl) {
+        long start = System.nanoTime();
+        drawFrame();
+        mGlFrames++;
+        mGlNanos += System.nanoTime() - start;
+        if (mCameraLayer != null) {
+            requestRender();
+        }
+    }
+
+    /**
+     * Runs the GL thread at a high priority, so a video frame is
+     * drawn as soon as it is ready: the audio priority if the system allows
+     * it to the app, else the urgent display one.
+     */
+    private static void raiseThreadPriority() {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
+        } catch (RuntimeException e) {
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    /** Draws one frame: the layers, the lens projection, then both eyes. */
+    private void drawFrame() {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 
         // prepare screen

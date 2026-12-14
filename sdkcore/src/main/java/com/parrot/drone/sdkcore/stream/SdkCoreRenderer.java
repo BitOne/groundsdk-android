@@ -137,6 +137,21 @@ public class SdkCoreRenderer {
     @Nullable
     private volatile PompLoop mPomp;
 
+    /** Run on the POMP thread as soon as a frame is ready; null if none. */
+    @Nullable
+    private volatile Runnable mFrameReadyHook;
+
+    /**
+     * Sets code to run as soon as a frame is ready, on the POMP
+     * thread, before the main thread is told. It lets a view ask for a draw
+     * without waiting for the main thread. It must be quick and thread safe.
+     *
+     * @param hook the code to run, null for none
+     */
+    public void setFrameReadyHook(@Nullable Runnable hook) {
+        mFrameReadyHook = hook;
+    }
+
     /**
      * Rendering listener. {@code null} unless rendering is started.
      * Modified on rendering thread. Volatile access on main thread.
@@ -515,6 +530,10 @@ public class SdkCoreRenderer {
      */
     @SuppressWarnings("unused") /* native callback */
     private void onFrameReady() {
+        Runnable hook = mFrameReadyHook;
+        if (hook != null) {
+            hook.run();
+        }
         PompLoop pomp = mPomp;
         if (pomp != null) {
             pomp.onMain(mFrameNotification);

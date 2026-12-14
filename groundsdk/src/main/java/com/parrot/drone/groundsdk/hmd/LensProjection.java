@@ -167,6 +167,25 @@ final class LensProjection {
      *
      * @param geometry rendering geometry data
      */
+    /** Video zoom, 1 for the lens model's own scale. */
+    private float mZoom = 1;
+
+    /** Texture scale before the zoom, from the last {@link #resize}. */
+    private float mBaseTexScaleX = 1;
+    private float mBaseTexScaleY = 1;
+
+    /**
+     * Zooms the video inside the lens: above 1 the picture is
+     * bigger, and its edges may be cut by the render area. GL thread.
+     *
+     * @param zoom the zoom factor, 1 for none
+     */
+    void setZoom(float zoom) {
+        mZoom = zoom > 0 ? zoom : 1;
+        mTexScaleX = mBaseTexScaleX / mZoom;
+        mTexScaleY = mBaseTexScaleY / mZoom;
+    }
+
     void resize(@NonNull Geometry geometry) {
         if (mWidth == geometry.lensRenderWidthPx && mHeight == geometry.lensRenderHeightPx) {
             return;
@@ -188,6 +207,10 @@ final class LensProjection {
         //       For now, use an empirical formula with acceptable results.
         mTexScaleX += 0.5f - 0.5f / mTexScaleX;
         mTexScaleY += 0.5f - 0.5f / mTexScaleY;
+        mBaseTexScaleX = mTexScaleX;
+        mBaseTexScaleY = mTexScaleY;
+        mTexScaleX /= mZoom;
+        mTexScaleY /= mZoom;
 
         glBindRenderbuffer(GL_RENDERBUFFER, mGlRbo);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_RGB8, mWidth, mHeight);

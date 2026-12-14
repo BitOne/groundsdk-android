@@ -116,6 +116,14 @@ public final class GlView extends GLSurfaceView {
          * Notifies that the rendering surface is about to be destroyed.
          */
         protected abstract void onSurfaceDestroyed();
+
+        /** Asks for a frame to be drawn, in render-when-dirty mode; any thread. */
+        protected final void requestRender() {
+            GlView view = mView;
+            if (view != null) {
+                view.requestRender();
+            }
+        }
     }
 
     /**
