@@ -46,6 +46,7 @@ import java.io.PrintWriter;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -77,6 +78,10 @@ public class ArsdkProxy {
 
     /** Devices artificially maintained as 'known' because of failed authentication failure. */
     private final Set<DeviceController> mAuthFailedDevices;
+
+    /** Uid of the device last asked to connect through this proxy, {@code null} if none. */
+    @Nullable
+    private String mRequestedUid;
 
     /**
      * Constructor.
@@ -124,9 +129,50 @@ public class ArsdkProxy {
      */
     public final boolean connectRemoteDevice(@NonNull String deviceUid, @NonNull DeviceModel model,
                                              @NonNull String name, @Nullable String password) {
+        mRequestedUid = deviceUid;
         DeviceController controller = mEngine.getOrCreateDeviceController(deviceUid, model, name);
         controller.addDeviceProvider(mDeviceProvider);
         return controller.connectDevice(mDeviceProvider, password, DeviceState.ConnectionStateCause.USER_REQUESTED);
+    }
+
+    /**
+     * Gets the uid of a proxied device that the proxy device reports by name and model only.
+     * <p>
+     * The SkyController 2 reports the drone it connects to by name and model, while its drone manager lists and
+     * connects drones by serial. Without this lookup the same drone gets two device controllers: one under its serial,
+     * stuck connecting, and one under the made-up {@code fallback} uid, connected.
+     * <p>
+     * Returns the device last asked to connect if it has this model and name. Otherwise the only other known device
+     * with this model and name. Otherwise {@code fallback}.
+     *
+     * @param model    model of the proxied device
+     * @param name     name of the proxied device
+     * @param fallback uid to use when no known device matches
+     *
+     * @return the uid of the proxied device
+     */
+    @NonNull
+    public final String remoteDeviceUid(@NonNull DeviceModel model, @NonNull String name, @NonNull String fallback) {
+        List<String> uids = mEngine.findDeviceUids(model, name);
+        uids.remove(fallback);
+        if (mRequestedUid != null && uids.contains(mRequestedUid)) {
+            return mRequestedUid;
+        }
+        return uids.size() == 1 ? uids.get(0) : fallback;
+    }
+
+    /**
+     * Forgets, on this phone only, a duplicate entry of a proxied device known under another uid.
+     * <p>
+     * Does nothing if no device has this uid, or if it is the active device.
+     *
+     * @param deviceUid uid of the duplicate entry
+     */
+    public final void forgetDuplicate(@NonNull String deviceUid) {
+        DeviceController controller = mEngine.getExistingDeviceController(deviceUid);
+        if (controller != null && controller != mActiveDevice) {
+            controller.forgetLocally();
+        }
     }
 
     /**

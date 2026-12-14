@@ -527,6 +527,31 @@ public abstract class DeviceController<D extends DeviceCore> {
     }
 
     /**
+     * Forgets the device on this phone only, when it is disconnected: clears its stored data and stops the
+     * controller, without asking its providers to forget it. For a duplicate entry of a device that is known under
+     * another uid.
+     *
+     * @return {@code true} if the device was forgotten, {@code false} if it is not disconnected
+     */
+    public final boolean forgetLocally() {
+        if (mConnectionState != ControllerConnectionState.DISCONNECTED) {
+            return false;
+        }
+        mDevice.getDeviceStateCore().updatePersisted(false).notifyUpdated();
+        for (DeviceComponentController controller : mComponentControllers) {
+            controller.onForgetting();
+        }
+        mDeviceDict.clear().commit();
+        for (DeviceProvider provider : new ArrayList<>(mDeviceProviders.values())) {
+            removeDeviceProvider(provider);
+        }
+        if (mState != State.STOPPED) {
+            stopSelf();
+        }
+        return true;
+    }
+
+    /**
      * Gets currently active provider for this controller.
      *
      * @return the active provider, or {@code null} if the device controller is disconnected

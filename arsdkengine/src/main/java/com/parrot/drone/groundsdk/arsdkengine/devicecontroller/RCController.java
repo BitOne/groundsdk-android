@@ -238,7 +238,12 @@ public abstract class RCController extends ProxyDeviceController<RemoteControlCo
         public void onConnexionChanged(@Nullable ArsdkFeatureSkyctrl.DevicestateConnexionchangedStatus status, String name, @DeviceModel.Id int modelId) {
             if (status == null) return;
 
-            final String serial = "SC:" + name + ":" + modelId;
+            final DeviceModel reported = DeviceModels.model(modelId);
+            final String fallback = "SC:" + name + ":" + modelId;
+            final String serial = reported == null ? fallback : mArsdkProxy.remoteDeviceUid(reported, name, fallback);
+            if (!serial.equals(fallback)) {
+                mArsdkProxy.forgetDuplicate(fallback);
+            }
 
             switch (status) {
                 case NOTCONNECTED:

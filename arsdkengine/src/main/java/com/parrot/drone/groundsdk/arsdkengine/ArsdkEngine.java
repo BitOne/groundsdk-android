@@ -65,9 +65,11 @@ import com.parrot.drone.sdkcore.arsdk.backend.net.ArsdkWifiBackendController;
 import com.parrot.drone.sdkcore.arsdk.command.ArsdkCommand;
 
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -325,6 +327,25 @@ public class ArsdkEngine extends EngineBase implements RcUsbAccessoryManager {
     @Nullable
     final DeviceController getExistingDeviceController(@NonNull String deviceUid) {
         return mDeviceControllers.get(deviceUid);
+    }
+
+    /**
+     * Gets the uids of the known device controllers with the given model and name.
+     *
+     * @param model device model
+     * @param name  device name
+     *
+     * @return the matching uids, possibly none
+     */
+    @NonNull
+    final List<String> findDeviceUids(@NonNull DeviceModel model, @NonNull String name) {
+        List<String> uids = new ArrayList<>();
+        for (DeviceController<?> controller : mDeviceControllers.values()) {
+            if (controller.getDevice().getModel() == model && name.equals(controller.getDevice().getName())) {
+                uids.add(controller.getUid());
+            }
+        }
+        return uids;
     }
 
     /**
