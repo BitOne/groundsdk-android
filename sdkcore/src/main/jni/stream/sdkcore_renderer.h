@@ -159,6 +159,14 @@ int sdkcore_renderer_render_frame(
 		struct pdraw_rect *content_zone);
 
 /**
+ * Number of distinct frames rendered so far (a frame rendered
+ * again, as a frozen stream is, does not count); wraps around.
+ * @param[in] self: renderer instance
+ * @return the count, 0 if none
+ */
+uint32_t sdkcore_renderer_frame_count(struct sdkcore_renderer *self);
+
+/**
  * Stops rendering.
  * @param[in] self: renderer instance to operate on
  * @return 0 in case of success, a negative errno otherwise. In particular:

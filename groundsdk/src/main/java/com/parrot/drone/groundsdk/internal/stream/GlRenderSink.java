@@ -212,6 +212,16 @@ public interface GlRenderSink extends Stream.Sink {
         boolean renderFrame();
 
         /**
+         * Number of distinct frames rendered so far; still while the
+         * same frame is rendered again (a frozen stream). Any thread.
+         *
+         * @return the count, wrapping around, -1 if unknown
+         */
+        default int frameCount() {
+            return -1;
+        }
+
+        /**
          * Stops the renderer.
          *
          * @return {@code true} if the renderer could be stopped, otherwise {@code false}

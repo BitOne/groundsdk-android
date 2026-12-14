@@ -303,6 +303,7 @@ Java_com_parrot_drone_sdkcore_stream_SdkCoreRenderer_nativeRenderFrame(
 		return JNI_TRUE;
 	}
 
+	jsize zoneLen = (*env)->GetArrayLength(env, contentZone);
 	jint *contentZonePtr = (*env)->GetPrimitiveArrayCritical(env, contentZone,
 			NULL);
 	RETURN_VAL_IF_FAILED(contentZonePtr != NULL, -ENOMEM, JNI_TRUE);
@@ -311,6 +312,8 @@ Java_com_parrot_drone_sdkcore_stream_SdkCoreRenderer_nativeRenderFrame(
 	contentZonePtr[1] = (jint) content_zone.y;
 	contentZonePtr[2] = (jint) content_zone.width;
 	contentZonePtr[3] = (jint) content_zone.height;
+	if (zoneLen > 4)
+		contentZonePtr[4] = (jint) sdkcore_renderer_frame_count(self);
 
 	(*env)->ReleasePrimitiveArrayCritical(env, contentZone, contentZonePtr, 0);
 

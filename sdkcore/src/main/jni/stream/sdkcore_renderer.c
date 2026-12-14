@@ -55,6 +55,11 @@ struct sdkcore_renderer {
 	struct sdkcore_overlayer *overlayer;
 	/** Configured texture loader; NULL if none. */
 	struct sdkcore_texture_loader *texture_loader;
+	/** Distinct frames rendered (play timestamp changes), and
+	 *  the last frame's play timestamp; a frozen stream renders the same
+	 *  frame again on pdraw's timer, the count then stays still. */
+	uint32_t frames;
+	uint64_t last_play_ts;
 	/** PDRAW & renderer, held together as they share lifecycle. */
 	struct {
 		/** PDRAW instance; non NULL if pdraw.renderer is non NULL. */
@@ -106,6 +111,12 @@ static void render_overlay(struct pdraw *pdraw,
 {
 	struct sdkcore_renderer *self = userdata;
 	RETURN_IF_FAILED(self != NULL, -EINVAL);
+
+	if (frame_extra != NULL && (self->frames == 0
+			|| frame_extra->play_timestamp != self->last_play_ts)) {
+		self->last_play_ts = frame_extra->play_timestamp;
+		self->frames++;
+	}
 
 	if (self->overlayer) {
 		sdkcore_overlayer_overlay(self->overlayer, render_pos, content_pos,
@@ -325,6 +336,12 @@ int sdkcore_renderer_render_frame(struct sdkcore_renderer *self,
 			self->pdraw.renderer, content_zone));
 
 	return 0;
+}
+
+/** Documented in public header. */
+uint32_t sdkcore_renderer_frame_count(struct sdkcore_renderer *self)
+{
+	return self != NULL ? self->frames : 0;
 }
 
 /** Documented in public header. */

@@ -385,7 +385,20 @@ public class SdkCoreRenderer {
      * <p>
      * Zone x coordinate at index 0; zone y coordinate at index 1; zone width at index 2; zone height at index 3.
      */
-    private final int[] mTmpContentZone = new int[4];
+    private final int[] mTmpContentZone = new int[5];
+
+    /** Distinct frames rendered, updated on the rendering thread. */
+    private volatile int mFrameCount;
+
+    /**
+     * Number of distinct frames rendered so far; it stays still
+     * while the same frame is rendered again (a frozen stream). Any thread.
+     *
+     * @return the count, wrapping around
+     */
+    public int getFrameCount() {
+        return mFrameCount;
+    }
 
     /**
      * Requests rendering of current frame.
@@ -404,6 +417,7 @@ public class SdkCoreRenderer {
         if (!nativeRenderFrame(mNativePtr, mTmpContentZone)) {
             return false;
         }
+        mFrameCount = mTmpContentZone[4];
 
         // check content zone change
         if (mTmpContentZone[0] != x || mTmpContentZone[1] != y

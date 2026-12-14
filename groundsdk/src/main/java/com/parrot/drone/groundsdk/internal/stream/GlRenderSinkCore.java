@@ -177,6 +177,12 @@ final class GlRenderSinkCore extends StreamCore.Sink implements GlRenderSink {
         }
 
         @Override
+        public int frameCount() {
+            SdkCoreRenderer renderer = mSdkCoreRenderer;
+            return renderer == null ? -1 : renderer.getFrameCount();
+        }
+
+        @Override
         public boolean renderFrame() {
             return mSdkCoreRenderer != null && mSdkCoreRenderer.renderFrame();
         }

@@ -537,16 +537,34 @@ public class GsdkStreamView extends FrameLayout {
     }
 
     /** Listens to GL render sink events. Callbacks are called on main thread. */
+    /** The current stream renderer, for its frame count; main thread. */
+    @Nullable
+    private GlRenderSink.Renderer mCountedRenderer;
+
+    /**
+     * Number of distinct stream frames rendered so far. It stays
+     * still while the view keeps showing the same frame (a frozen stream),
+     * and starts over with each new stream renderer.
+     *
+     * @return the count, wrapping around, -1 without a stream renderer
+     */
+    public int getFrameCount() {
+        GlRenderSink.Renderer renderer = mCountedRenderer;
+        return renderer == null ? -1 : renderer.frameCount();
+    }
+
     private final GlRenderSink.Callback mSinkCallback = new GlRenderSink.Callback() {
 
         @Override
         public void onRenderingMayStart(@NonNull GlRenderSink.Renderer renderer) {
+            mCountedRenderer = renderer;
             mView.onResume();
             mView.queueEvent(() -> mViewRenderer.setStreamRenderer(renderer));
         }
 
         @Override
         public void onRenderingMustStop(@NonNull GlRenderSink.Renderer renderer) {
+            mCountedRenderer = null;
             mView.queueEvent(() -> mViewRenderer.setStreamRenderer(null));
             mView.onPause();
         }
