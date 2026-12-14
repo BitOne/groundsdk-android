@@ -58,6 +58,7 @@ import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.BebopRemovableUse
 import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.BebopStreamServer;
 import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.DiscoFlightTuning;
 import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.DiscoPitot;
+import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.DiscoRcReceiver;
 import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.camera.BebopAntiFlicker;
 import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.camera.BebopCameraController;
 import com.parrot.drone.groundsdk.arsdkengine.peripheral.bebop.flightdata.BebopFlightDataDownloader;
@@ -132,6 +133,7 @@ public class BebopFamilyDroneController extends DroneController {
                 // peripherals
                 new AnafiMagnetometer(this),
                 new DiscoPitot(this),
+                new DiscoRcReceiver(this),
                 new DiscoFlightTuning(this),
                 new AnafiSystemInfo(this),
                 new AnafiBeeper(this),
